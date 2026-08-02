@@ -3,6 +3,7 @@ import { withMermaid } from 'vitepress-plugin-mermaid'
 
 export default withMermaid(
   defineConfig({
+  base: '/web3/',
   title: 'Web3 全栈开发知识库',
   vite: { server: { allowedHosts: true } },
   markdown: {
