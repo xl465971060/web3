@@ -19,11 +19,13 @@ export default withMermaid(
     ],
     sidebar: [
       { text: '一、Web3 基础理论', items: [
+        { text: '📋 学习总览', link: '/01-web3-basics/' },
         { text: '区块链核心概念', link: '/01-web3-basics/blockchain' },
         { text: 'Gas 机制详解 (EIP-1559)', link: '/01-web3-basics/gas' },
         { text: '密码学基础', link: '/01-web3-basics/cryptography' },
         { text: '账户模型', link: '/01-web3-basics/accounts' },
         { text: 'EVM 执行模型', link: '/01-web3-basics/evm' },
+        { text: 'MPT 树详解', link: '/01-web3-basics/mpt' },
         { text: '主流公链概览', link: '/01-web3-basics/chains' },
       ]},
       { text: '二、智能合约开发', items: [

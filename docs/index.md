@@ -13,6 +13,10 @@ hero:
       link: /guide/#模块总览
 
 features:
+  - icon: 🧱
+    title: Web3 基础理论
+    details: 区块链 / 密码学 / Gas 机制 / EVM / 账户模型 / 主流公链对比
+    link: /01-web3-basics/
   - icon: 📜
     title: 智能合约
     details: Solidity / Foundry / Hardhat / OpenZeppelin / ERC标准 / Solana Anchor

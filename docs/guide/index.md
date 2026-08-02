@@ -6,7 +6,7 @@
 
 | 模块 | 内容 | 篇数 |
 |------|------|------|
-| [Web3 基础理论](/01-web3-basics/blockchain) | 区块链、密码学、EVM、公链 | 5 |
+| [Web3 基础理论](/01-web3-basics/) | 区块链、密码学、EVM、公链 | 5 |
 | [智能合约开发](/02-smart-contracts/solidity) | Solidity / Foundry / Hardhat / Solana / Move | 8 |
 
 ### 🎨 应用层
