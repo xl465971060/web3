@@ -62,25 +62,26 @@ const tx = {
 
 ### 4. Gas 机制
 
+> 📖 **详细内容见：[Gas 机制详解 (EIP-1559)](/01-web3-basics/gas)**
+
+以太坊用 Gas 计量计算资源消耗，防止无限循环攻击和状态膨胀：
+
 ```solidity
-// Gas 计算示例
 // 一笔简单的 ETH 转账：
-// base: 21000 gas
+// Gas Used: 21,000
 // 若 gasPrice = 50 gwei，ETH = 2000 USD
 // 费用 = 21000 * 50 * 10^-9 ETH ≈ 0.00105 ETH ≈ 2.1 USD
 
-// 合约交互 Gas 计算
+// 合约交互 Gas 因操作码而异
 contract GasExample {
-    // 每个 SSTORE (非零写) ~20000 gas
-    // 每个 SLOAD ~2100 gas
-    // 每个 CALLDATALOAD ~3 gas
     uint256 public value;
-    
     function setValue(uint256 _value) public {
-        value = _value; // ~20000 gas
+        value = _value; // SSTORE ~20000 gas（零→非零）
     }
 }
 ```
+
+EIP-1559 后费用 = `Gas Used × (BaseFee + PriorityFee)`，BaseFee 根据区块利用率自动调整并销毁。详见独立文章。
 
 ### 5. MPT 树 (Merkle Patricia Trie)
 

@@ -20,6 +20,7 @@ export default withMermaid(
     sidebar: [
       { text: '一、Web3 基础理论', items: [
         { text: '区块链核心概念', link: '/01-web3-basics/blockchain' },
+        { text: 'Gas 机制详解 (EIP-1559)', link: '/01-web3-basics/gas' },
         { text: '密码学基础', link: '/01-web3-basics/cryptography' },
         { text: '账户模型', link: '/01-web3-basics/accounts' },
         { text: 'EVM 执行模型', link: '/01-web3-basics/evm' },
