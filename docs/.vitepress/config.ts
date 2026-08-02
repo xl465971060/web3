@@ -29,6 +29,7 @@ export default withMermaid(
         { text: '主流公链概览', link: '/01-web3-basics/chains' },
       ]},
       { text: '二、智能合约开发', items: [
+        { text: '📋 学习总览', link: '/02-smart-contracts/' },
         { text: 'Solidity 语言', link: '/02-smart-contracts/solidity' },
         { text: '合约设计模式', link: '/02-smart-contracts/design-patterns' },
         { text: 'OpenZeppelin', link: '/02-smart-contracts/openzeppelin' },

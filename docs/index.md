@@ -20,6 +20,7 @@ features:
   - icon: 📜
     title: 智能合约
     details: Solidity / Foundry / Hardhat / OpenZeppelin / ERC标准 / Solana Anchor
+    link: /02-smart-contracts/
   - icon: 🎨
     title: 前端工程
     details: React + Next.js / TypeScript / wagmi / viem / 钱包连接 / SSR 多链适配
