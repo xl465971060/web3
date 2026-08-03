@@ -43,6 +43,9 @@ graph TD
 
 ## 一、代理升级模式（Proxy Upgrade Pattern）
 
+> 📖 **详细内容见：[合约升级机制深度详解](/02-smart-contracts/upgrades)**——包含 Transparent/UUPS/Beacon 的完整流程图、CREATE2 深度解析、多签+时间锁升级实战。
+> 本文仅提供概述，建议先阅读独立文章获取完整理解。
+
 ### 1.1 为什么需要代理模式？——不可变性的代价
 
 智能合约的不可变性是一把双刃剑：

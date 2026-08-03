@@ -53,6 +53,7 @@ graph TD
 |:---:|------|:------:|:---:|:---:|
 | 1 | [Solidity 语言](./solidity) | ~90 min | ⭐⭐⭐ | 🔥🔥🔥🔥🔥 |
 | 2 | [合约设计模式](./design-patterns) | ~60 min | ⭐⭐⭐⭐ | 🔥🔥🔥🔥 |
+| 2.5 | [合约升级机制深度详解](./upgrades) | ~90 min | ⭐⭐⭐⭐⭐ | 🔥🔥🔥🔥🔥 |
 | 3 | [OpenZeppelin](./openzeppelin) | ~45 min | ⭐⭐⭐ | 🔥🔥🔥🔥🔥 |
 | 4 | [ERC 标准大全](./erc-standards) | ~50 min | ⭐⭐⭐ | 🔥🔥🔥🔥🔥 |
 | 5 | [Foundry 框架](./foundry) | ~60 min | ⭐⭐⭐ | 🔥🔥🔥🔥 |

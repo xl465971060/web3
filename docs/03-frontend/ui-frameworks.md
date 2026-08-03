@@ -323,25 +323,38 @@ text-overflow: ellipsis;
 
 ## 面试痛点与核心逻辑
 
-### Q1: Tailwind 的 `dark:` 前缀与 CSS-in-JS 的 ThemeProvider 有何本质区别？
+### 🔥🔥🔥🔥 Q1: Tailwind 的 `dark:` 前缀与 CSS-in-JS 的 ThemeProvider 有何本质区别？
 
 **核心逻辑**：Tailwind 的 `dark:` 是在编译时生成独立的 CSS 类（`.dark .bg-black {...}`），在运行时仅通过切换 `<html>` 上的 `class="dark"` 来激活。零 JS 运行时，零 hydration 问题。CSS-in-JS 的 ThemeProvider 在运行时计算样式并注入 `<style>` 标签——在 Next.js SSR 下会出现闪烁（FOUC），因为服务端 HTML 没有注入的样式，客户端 hydrate 后才注入。
 
-### Q2: shadcn/ui 和传统 npm 组件库（如 MUI）的区别？
+### 🔥🔥🔥🔥 Q2: shadcn/ui 和传统 npm 组件库（如 MUI）的区别？
 
 **核心逻辑**：shadcn/ui 本质上是一个组件生成器——它不是 npm 依赖，而是把源码复制到你的 `components/ui/` 目录。结果是：(1) 可以随意修改组件源码，(2) 只包含你实际使用的组件（无 tree-shaking 负担），(3) 底层使用 Radix UI（无障碍 headless 组件）。缺点是升级需手动 diff（`npx shadcn-ui diff`）。
 
-### Q3: 如何在 dApp 中实现"连接前后"的两套 UI 风格？
+### 🔥🔥🔥 Q3: 如何在 dApp 中实现"连接前后"的两套 UI 风格？
 
 **核心逻辑**：使用 Tailwind 的条件类 + Zustand 状态。`{isConnected ? "bg-web3-bg" : "bg-gradient-to-br from-purple-600 to-blue-500"}`。未连接时用吸引眼球的设计（hero section、渐变背景），连接后切换为数据密集型的暗黑 Dashboard。在 CSS 层面可以用 `group-[]` 模式：整个 layout 包一层 `<div data-state={isConnected ? "connected" : "disconnected"}>`，然后用 `data-[state=connected]:bg-web3-bg` 控制。
 
-### Q4: Tailwind 的 `cn()`（clsx + tailwind-merge）解决了什么问题？
+### 🔥🔥🔥🔥 Q4: Tailwind 的 `cn()`（clsx + tailwind-merge）解决了什么问题？
 
 **核心逻辑**：当组合多个 Tailwind 类时，后面的 `px-4` 不会覆盖前面的 `px-2`（CSS 同级选择器按源码顺序）。`tailwind-merge` 理解 Tailwind 的类名语义（`px-2 px-4 → px-4`），智能去重。`clsx` 处理条件类名（`clsx("base", isActive && "active")`）。`cn()` 是两者的组合：`cn("base", isActive && "active")` 自动合并冲突类。
 
-### Q5: 响应式设计中如何用 `clamp()` 解决 Web3 数据展示问题？
+### 🔥🔥🔥 Q5: 响应式设计中如何用 `clamp()` 解决 Web3 数据展示问题？
 
 **核心逻辑**：`clamp(min, preferred, max)` 是 CSS 函数，适合 Web3 的极端数据场景：`font-size: clamp(0.75rem, 2vw, 1.5rem)` 确保长地址在小屏幕不会溢出但在大屏幕充分利用空间。在 Tailwind 中写作 `text-[clamp(0.75rem,2vw,1.5rem)]`。对于表格中的交易哈希，推荐 `truncate` + 固定列宽 + `hover:whitespace-normal` 展开。
+
+### 🔥🔥🔥🔥 Q6：TailwindCSS 的 utility-first 和传统 CSS-in-JS（styled-components）的架构差异？为什么 Tailwind 更适合 dApp？
+
+**核心逻辑**：两者的根本区别在于**样式生成的时机和位置**——Tailwind 在编译时，CSS-in-JS 在运行时。
+
+| 维度 | TailwindCSS | CSS-in-JS | 对 dApp 的影响 |
+|------|-----------|----------|---------------|
+| 样式生成 | 编译时 JIT 扫描 | 运行时组件渲染 | Tailwind 零运行时开销 |
+| SSR 兼容 | 天然兼容 | 需额外配置防 FOUC | dApp 常用 Next.js SSR |
+| Bundle | ~10KB | 动态注入无上限 | 移动端体验更好 |
+| 暗黑模式 | `dark:` 前缀零 JS | ThemeProvider 运行时 | 切换 class 即可 |
+
+Tailwind 编译时生成静态 CSS，SSR 直接输出完整样式。CSS-in-JS 在组件渲染时才动态注入 style 标签，SSR 需要额外配置提取 CSS。对 dApp 的 Next.js SSR 场景，Tailwind 天然避免样式闪烁和 hydration 不一致。
 
 ## 参考资料
 

@@ -262,6 +262,59 @@ const feeData = await publicClient.estimateFeesPerGas();
 
 ## 核心原理
 
+### 以太坊交易状态机的 Gas 状态与 Nonce 锁定详解
+
+每个状态都有对应的 Gas 状态和 Nonce 锁定情况，理解这些是写出健壮 dApp 的前提：
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle: 空闲
+    
+    Idle --> Constructing: 📝 构造交易
+    note right of Constructing: Gas: 未估算<br/>Nonce: 未锁定
+    Constructing --> Simulating: 🔍 simulateContract
+    
+    Simulating --> Ready: ✅ 模拟成功
+    note left of Ready: Gas: 已估算 (estimateGas)<br/>Nonce: 已预览 (pending tag)
+    Simulating --> SimFailed: ❌ 模拟失败
+    note left of SimFailed: Gas: 未消耗 (免费)<br/>失败原因: revert / out-of-gas /<br/>状态过期(如 permit 已用完)
+    
+    Ready --> Signing: ✍️ 用户签名
+    Signing --> Signed: 🔐 签名完成
+    note right of Signed: Gas: 已估算 + 用户额外 buffer<br/>Nonce: 从 pending tag 锁定具体值
+    Signing --> Rejected: 🚫 用户拒绝
+    note left of Rejected: Gas: 未消耗<br/>Nonce: 释放<br/>原因: code 4001 / 钱包锁定
+    
+    Signed --> Pending: 📡 提交到 Mempool
+    note left of Pending: Gas: maxFeePerGas+maxPriority 锁定<br/>Nonce: 链上 pending 状态<br/>ETH: 锁定 maxFee × GasLimit
+    
+    state Pending {
+        [*] --> Waiting: 排队中
+        Waiting --> Stuck: Gas 太低
+        note right of Stuck: 原因: baseFee 上涨/网络拥堵<br/>Nonce: 仍锁定 → 后续 tx 全卡<br/>ETH: 持续锁定中
+        Stuck --> Speeding: ⏩ Speed Up
+        note right of Speeding: 新 tx: 相同 nonce + 更高 gas<br/>ETH: 额外锁定 (更高 maxFee × GasLimit)
+        Speeding --> Waiting: 重新排队
+    }
+    
+    Pending --> Mined: ⛏️ 打包进块
+    note left of Mined: Gas: baseFee 已 burn<br/>priorityFee 给验证者<br/>ETH: 解锁剩余 (maxFee - actual) 退款
+    Mined --> Confirmed: ✅ N confirmations
+    note right of Confirmed: Nonce: 已消耗 (此 nonce 不可再用)<br/>下一个 nonce 的 tx 可以执行
+    Mined --> Reverted: 💥 status=0
+    note left of Reverted: Gas: 照扣！(到 revert 点为止)<br/>未使用的 gas 退款<br/>Nonce: 已消耗 ← 关键！<br/>ETH: 只退未用的 gas，不退已用的
+    
+    Confirmed --> Finalized: 🔒 最终性
+    note right of Finalized: L1: ~12.8 min (2 epochs)<br/>L2: ~7 天 (欺诈证明挑战期)<br/>Nonce: 永久消耗<br/>不可逆
+    
+    Rejected --> [*]
+    SimFailed --> [*]
+    Finalized --> [*]
+    Reverted --> [*]
+```
+
+> 📖 **状态机解读**：每个状态标注了三个关键维度：(1) **Gas 状态**——哪些已锁定、哪些已消耗、退款机制；(2) **Nonce 锁定**——何时获取 nonce、何时释放、何时消耗；(3) **失败原因**——每种转换都可能失败，失败的原因和后果各不同。**核心陷阱**：Reverted 不等于退款——Nonce 已消耗，Gas 照扣，只退"未使用的 gas"部分。状态机底部四个终态都可以回到开始，但 Mined→Reverted 已经是不可逆的 Gas 成本。
+
 ### 以太坊交易的完整生命周期与状态机模型
 
 交易的异步状态远比 "发送 → 确认" 复杂：
@@ -371,6 +424,84 @@ const actualGasPrice = Math.min(
 ```
 
 设置 `maxFeePerGas` 过高不会多付（有退款机制），但会锁定更多 ETH 在 gas 中直到交易确认。`maxPriorityFeePerGas` 越高，矿工越优先打包（排序在 mempool 前面）。
+
+### 🔥🔥🔥🔥🔥 Q6: 以太坊交易从签名到确认的完整生命周期？每个阶段可能失败的原因？
+
+**核心逻辑**：交易的完整生命周期包含 7 个阶段，每个阶段有独立的失败模式：
+
+```
+构造交易 → 模拟预检 → 用户签名 → 提交 Mempool → 等待打包 → 等待确认 → 达到最终性
+  ↓              ↓          ↓           ↓            ↓           ↓           ↓
+参数错误     revert/      拒绝签名    Gas太低     链重组        revert     分叉回滚
+            out-of-gas    (4001)     被替换                    (status=0)
+```
+
+各阶段详解：
+
+| 阶段 | 操作 | 可能失败原因 | 失败后果 | 应对策略 |
+|------|------|-------------|---------|---------|
+| 1. 构造交易 | 组装 `to`、`value`、`data`、`gas` | 参数格式错误、地址校验失败、`value` 超出余额 | 本地报错（不消耗 Gas） | 本地输入校验 + `parseEther`/`parseUnits` 格式化 |
+| 2. 模拟预检 | `simulateContract` / `eth_call` | 合约逻辑 revert、`gasLimit` 不足、状态依赖过期 | 模拟失败（免费） | 先 simulate 再 send，viem 的 `simulateContract` |
+| 3. 用户签名 | MetaMask 弹窗 → 用户确认 | **用户点击"拒绝"**（最频繁！错误码 4001）、钱包锁定 | 签名未完成 | 捕获 `UserRejectedRequestError`，友好提示 |
+| 4. 提交 Mempool | `eth_sendRawTransaction` 广播 | RPC 节点不可用、nonce 冲突（已有 pending tx 同 nonce） | 交易未被广播 | 多 RPC fallback、nonce 管理 |
+| 5. 等待打包 | 矿工从 mempool 选择交易 | **Gas 太低长期 pending**、被 MEV 抢跑、nonce 缺口导致后续 tx 全部卡住 | 交易 stuck | Speed up（加 gas 替换）/ Cancel（0 ETH 给自己） |
+| 6. 等待确认 | 监控 `eth_getTransactionReceipt` | **链重组**（区块被孤立）、交易被替代（相同 nonce 更高 gas 的新 tx 被打包） | 原 tx hash 作废 | 等待足够确认数（L1: 2-6 blocks, L2: 1 block） |
+| 7. 达到最终性 | 区块深度足够 | **长程攻击**（PoW）、**分叉回滚**（极罕见） | 已确认交易被撤销 | 根据场景确定确认数：小额 2 blocks，大额 12+ blocks |
+
+> 📖 **关键洞察**：阶段 3（用户拒绝签名）占 dApp 交易失败场景的 80%+，但很多开发者只处理了链上 revert（阶段 6），完全忽略了签名拒绝。生产级 dApp 应该在每个阶段都设置合理的超时、重试和用户提示。
+
+### 🔥🔥🔥🔥 Q7: 交易被卡住（stuck）的三种解决方案：speed up、cancel、replace 的底层 nonce 原理？
+
+**核心逻辑**：三种方案共享同一个底层机制——**nonce 替换（nonce replacement）**。EVM 强制每个发送者的交易按 nonce 顺序执行，且每个 nonce 值只能使用一次。因此，发送一笔新交易覆盖旧交易的 nonce，矿工只能打包其中一笔（更高 gas 的那笔）：
+
+```mermaid
+graph TD
+    subgraph Problem["问题：nonce=5 交易 stuck"]
+        TX5_old["TX #5: swap ETH→USDC<br/>gasPrice = 20 gwei<br/>状态: pending 30分钟"]
+    end
+    
+    subgraph SpeedUp["方案1: Speed Up（加速）"]
+        TX5_new1["TX #5': swap ETH→USDC<br/>gasPrice = 40 gwei (+100%)<br/>相同 nonce/to/data<br/>矿工选择 gas 更高的"]
+    end
+    
+    subgraph Cancel["方案2: Cancel（取消）"]
+        TX5_new2["TX #5'': 0 ETH → 自己<br/>gasPrice = 50 gwei (+150%)<br/>相同 nonce，to=self, value=0<br/>矿工打包此笔 → 原交易被覆盖"]
+    end
+    
+    subgraph Replace["方案3: Replace（替换）"]
+        TX5_new3["TX #5''': swap ETH→DAI<br/>gasPrice = 40 gwei (+100%)<br/>相同 nonce，不同 to/data<br/>新的业务逻辑替代旧交易"]
+    end
+    
+    TX5_old --> SpeedUp
+    TX5_old --> Cancel
+    TX5_old --> Replace
+    
+    SpeedUp --> Result1["结果: 原 swap 执行<br/>✅ gas 更高 → 优先打包"]
+    Cancel --> Result2["结果: 0 ETH 转账被打包<br/>✅ 原交易永久作废<br/>❌ 仍支付 gas"]
+    Replace --> Result3["结果: 新 swap 执行<br/>✅ 改变业务目标"]
+    
+    style TX5_old fill:#f87171,color:#000
+    style SpeedUp fill:#fbbf24,color:#000
+    style Cancel fill:#f59e0b,color:#000
+    style Replace fill:#60a5fa,color:#000
+    style Result1 fill:#4ade80,color:#000
+    style Result2 fill:#4ade80,color:#000
+    style Result3 fill:#4ade80,color:#000
+```
+
+> 📖 **流程图解读**：三种方案的共同点是发送相同 nonce + 更高 gas price 的新交易。区别在于"替换后的交易内容"——Speed Up 保持原内容（更快执行同操作），Cancel 改为空转账（放弃操作），Replace 改为新内容（改变目标）。
+
+**临界时间窗口**：
+
+| 方案 | gas price 要求 | 失效条件 | 适用场景 |
+|------|---------------|---------|---------|
+| Speed Up | 至少 +10%（节点要求） | 原交易已被打包（nonce 消耗） | 交易 pending 太久 |
+| Cancel | 至少 +100%（强烈激励矿工） | 同上 | 不想执行该操作（如价格已变） |
+| Replace | 至少 +10% | 同上 | 更新交易参数（slipage/amount） |
+
+**Nonce 缺口的连锁效应**：如果 nonce=5 卡住且 nonce=6,7,8 已发送，三笔都卡住——必须先解决 nonce=5。解决方法：(1) Speed up/Cancel nonce=5，或(2) 如果 nonce=4 未使用，可以发一笔"填充交易"（dummy tx with nonce=4），但这种情况极少见。
+
+**面试深度**：面试官可能追问"MetaMask 的 Speed Up 和 Cancel 按钮的实际实现？"——MetaMask 通过 `eth_getTransactionByHash` 获取原交易参数，自动构造替换交易：Speed Up = 相同参数 + gas 提升 10%；Cancel = `to: senderAddress, value: 0` + gas 提升（通常至少 +10%，但 UI 可能要求更多）。然后在后台调用 `walletClient.sendTransaction` 发送替换交易。
 
 ## 参考资料
 

@@ -283,25 +283,31 @@ graph TD
 
 ## 面试痛点与核心逻辑
 
-### Q1: 为什么 Zustand 比 React Context 更适合 dApp 状态管理？
+### 🔥🔥🔥🔥 Q1: 为什么 Zustand 比 React Context 更适合 dApp 状态管理？
 
 **核心逻辑**：React Context 在值变化时重渲染所有 consumer（除非用 memo + useMemo 精细控制）。dApp 中连接状态、链 ID、余额、交易历史等可能每秒更新多次——Context 会导致整个组件树的重渲染。Zustand 的 selector 机制让组件只订阅其关心的字段，未订阅的字段变化不触发重渲染。此外 Zustand 的 `subscribeWithSelector` 允许在 React 外部监听变化（如非 React 的 WebSocket 处理器）。
 
-### Q2: RTK Query 如何处理链上数据的缓存失效？
+### 🔥🔥🔥🔥 Q2: RTK Query 如何处理链上数据的缓存失效？
 
 **核心逻辑**：RTK Query 提供多种失效策略：(1) `refetchOnMountOrArgChange`——组件挂载时重新获取；(2) `keepUnusedDataFor`——数据在无组件使用时缓存 N 秒后清除；(3) `invalidateTags`——手动标记某类数据为 stale；(4) `pollingInterval`——定期轮询。对于链上数据，推荐 `pollingInterval: 15000`（15 秒轮询余额）+ `invalidateTags`（交易确认后手动使缓存失效）。注意 RTK Query 默认在浏览器 tab 不可见时暂停轮询（`refetchOnFocus`）。
 
-### Q3: Jotai 的异步 atom 与 Suspense 如何配合？
+### 🔥🔥🔥 Q3: Jotai 的异步 atom 与 Suspense 如何配合？
 
 **核心逻辑**：Jotai 的异步 atom 在首次调用时抛出 promise，React 的 Suspense 捕获它并显示 fallback UI。但在 dApp 中 (1) 链上数据可能失败（RPC 超时），Suspense 不处理错误——需要 ErrorBoundary 组合；(2) 异步 atom 没有内置的重试机制——需要手动用 `loadable(atom)` 转换为同步的细粒度状态（`{loading, data, error}`）。Jotai v2 的 `unwrap` 也提供类似能力。
 
-### Q4: 多链状态下如何管理 "per-chain" 数据？
+### 🔥🔥🔥 Q4: 多链状态下如何管理 "per-chain" 数据？
 
 **核心逻辑**：推荐使用 Zustand 的嵌套 store 或 Jotai 的 `atomFamily`。例如 `atomFamily((chainId: number) => atom<ChainData>(...))`，每个链 ID 有独立的 atom。Zustand 可以用 `create<Record<number, ChainData>>()` 或更优雅的方式：`create<{chains: Map<number, ChainData>}>()`。关键是要在链切换时清理旧链的订阅（WebSocket、事件监听器）防止内存泄漏。
 
-### Q5: dApp 中状态持久化（persist）的安全考量？
+### 🔥🔥🔥 Q5: dApp 中状态持久化（persist）的安全考量？
 
 **核心逻辑**：不要持久化敏感数据——privateKey、mnemonic、签名后的 permit。只持久化"恢复会话所需的最小信息"：地址（pubkey）、最近连接的链 ID、UI 偏好（主题）。Zustand 的 `persist` middleware 默认存 localStorage（同步、阻塞），大状态推荐用 IndexedDB。`partialize` 函数过滤掉不应持久化的字段。注意 hydration 问题：SSR 时 localStorage = undefined，需要用 `useHydration` 或 `skipHydration: true`。
+
+### 🔥🔥🔥🔥 Q6：Redux 的 reducer 为什么必须是纯函数？中间件（middleware）解决了什么问题？
+
+**核心逻辑**：纯函数 = 相同输入永远相同输出 + 无副作用。Redux 通过纯 reducer 实现时间旅行调试（DevTools 回放 action 序列得到确定性的 state）。不可变更新不是 reducer 的要求，而是为了性能（浅比较引用判断变化）。
+
+Redux 中间件（redux-thunk/redux-saga）通过在 dispatch action 和 reducer 之间插入异步/副作用逻辑来解决纯 reducer 无法处理的问题（API 调用、定时器）。中间件本质是函数组合——每个中间件可以拦截、修改、延迟、取消 action。
 
 ## 参考资料
 

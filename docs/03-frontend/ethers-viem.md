@@ -269,19 +269,19 @@ viem 的 `fallback([...], { rank })` 实现了类似 CDN 的智能路由：
 
 ## 面试痛点与核心逻辑
 
-### Q1: 为什么 wagmi v2 要强制绑定 viem？这对 ethers 用户意味着什么？
+### 🔥🔥🔥🔥 Q1: 为什么 wagmi v2 要强制绑定 viem？这对 ethers 用户意味着什么？
 
 **核心逻辑**：wagmi v2 的架构从 ethers v5 切换到 viem v2，因为：(1) viem 的函数式设计（纯函数 + tree-shaking）比 ethers 的类实例更适合 React hooks——viem 的 `readContract` 返回纯数据，不需要管理 provider 实例的生命周期；(2) TypeScript 类型推断：viem 的 `as const` ABI + 条件类型让函数参数自动补全/校验，ethers 需要额外 TypeChain；(3) Bundle 大小：viem ~35KB vs ethers v6 ~180KB。对用户意味着：用 wagmi = 用 viem，不需要额外学 ethers。
 
-### Q2: viem 的 `simulateContract` 和直接 `writeContract` 有什么区别？
+### 🔥🔥🔥🔥 Q2: viem 的 `simulateContract` 和直接 `writeContract` 有什么区别？
 
 **核心逻辑**：`simulateContract` 在本地执行交易（eth_call），返回 (1) 预计 Gas，(2) 执行结果/错误原因，(3) 生成 `writeContract` 所需的 `request` 对象。这相当于免费的状态预检。直接 `writeContract` 不模拟——gas 估算通过 `eth_estimateGas`（也可能失败）。viem 推荐先用 `simulateContract` 确保交易不会 revert，再用返回的 `request` 执行。
 
-### Q3: viem 的 "Actions" 和 "Transports" 架构解决了什么问题？
+### 🔥🔥🔥🔥 Q3: viem 的 "Actions" 和 "Transports" 架构解决了什么问题？
 
 **核心逻辑**：Actions（如 `getBalance`、`sendTransaction`）是纯函数，接收 client 和参数，返回结果。Transports（如 `http()`、`webSocket()`、`fallback()`）是通信层的抽象——你可以无痛从 HTTP 切换到 WebSocket 或 fallback。这种分层让测试更简单：测试时注入 `custom({ request: mockRequest })` transport，完全不需要 mock network。ethers 的 provider 继承体系不支持这种可插拔的 transport。
 
-### Q4: 多 RPC fallback（故障转移）在 viem 中如何实现？
+### 🔥🔥🔥 Q4: 多 RPC fallback（故障转移）在 viem 中如何实现？
 
 **核心逻辑**：用 `fallback` transport：
 
@@ -297,9 +297,71 @@ const client = createPublicClient({
 
 ethers 需要手动 `Promise.race` 或第三方 fallback provider。viem 的 `fallback` 内置了故障检测（连续失败 N 次降级）、自动恢复（恢复后重新启用）、延迟排名。
 
-### Q5: 渐进式迁移策略——老项目如何从 ethers 迁移到 viem？
+### 🔥🔥🔥 Q5: 渐进式迁移策略——老项目如何从 ethers 迁移到 viem？
 
 **核心逻辑**：不需要全量重写。(1) 第一步：新功能用 viem，老功能继续用 ethers——两者引用同一个 `window.ethereum` 无冲突；(2) 第二步：将 provider 层替换为 viem，用 adapter 包装 ethers contract（`new ethers.Contract(address, abi, { from: account.address })` 的 runner 替换为 viem 的 signer）；(3) 第三步：逐步替换合约交互——先替换读操作（简单），再替换写操作；(4) 最后一步：移除 ethers 依赖，清理 `node_modules`。
+
+### 🔥🔥🔥🔥🔥 Q6: ethers v5 → v6 → viem v2 的演进路线？为什么 Wevm 要重写 viem 而不是改进 ethers？（底层架构差异）
+
+**核心逻辑**：这不是简单的"版本升级"，而是编程范式的根本转变——从面向对象到函数式，从继承体系到组合体系。
+
+```mermaid
+graph TD
+    subgraph Legacy["ethers v5 (2017-2022) 12万+ stars"]
+        L1["核心抽象: Provider/Contract 继承链<br/>Provider → BaseProvider → JsonRpcProvider"]
+        L2["大数: BigNumber (自定义类)<br/>JS BigInt 未普及"]
+        L3["TypeScript: 类型推断弱<br/>需要 TypeChain 辅助"]
+        L4["Bundle: ~200KB (全量)")
+    end
+    
+    subgraph V6["ethers v6 (2023) 破坏性升级"]
+        V61["BigNumber → bigint (原生)"]
+        V62["providers → JsonRpcProvider<br/>(命名简化)"]
+        V63["仍为 OOP 继承体系"]
+        V64["签名参数重构"]
+    end
+    
+    subgraph Viem["viem v2 (2023-至今) 全新架构"]
+        V1["纯函数 Actions<br/>getBalance(client, params)"]
+        V2["可插拔 Transports<br/>http / ws / fallback"]
+        V3["ABI as const → 完整类型推导"]
+        V4["Tree-shaking ~35KB"]
+        V5["Wagmi v2 原生集成"]
+    end
+    
+    Legacy --> V6
+    V6 --> |"...但 OOP 根源问题未解决"| Viem
+    Legacy --> |"ethers 维护者 Rick Moore<br/>选择大版本升级而非重写"| Viem
+    
+    style Legacy fill:#6b7280,color:#fff
+    style V6 fill:#f59e0b,color:#000
+    style Viem fill:#4ade80,color:#000
+```
+
+> 📖 **流程图解读**：ethers v5→v6 是一次"在 OOP 框架内的现代化"（BigInt、命名优化），但 viem 是从零开始用函数式范式重写。核心分歧在于：ethers 的 Provider/Contract/Interface 是相互耦合的类实例，viem 的 Actions/Transports/ABI 是完全解耦的纯函数。
+
+**为什么 Wevm（viem 团队）不基于 ethers 改进，而是完全重写？**
+
+| 维度 | ethers 的 OOP 继承体系 | viem 的函数式组合 | 为什么必须重写？ |
+|------|----------------------|-------------------|-----------------|
+| 代码复用 | `class JsonRpcProvider extends BaseProvider`，方法全部在类上 | `getBalance(client, params)` 是独立函数，接受 transport 参数 | OOP 继承链上无法"拆开"，`BaseProvider` 的所有方法都随实例携带 |
+| 测试 | Mock 整个 provider 实例，替换其内部方法 | 替换 transport 为 `custom({request})`，action 不变 | ethers 没有 transport 抽象层——provider 的 HTTP/WS 逻辑内嵌在类方法中 |
+| Tree-shaking | ❌ 全量 `import { ethers }` → ~200KB | ✅ `import { getBalance }` → 仅打包此函数 | ethers 的类方法附着在实例上，打包工具无法静态分析 `provider.getBalance` 是否是使用的 |
+| 类型安全 | `contract.balanceOf(addr)` — 返回 any | `readContract({abi, functionName, args})` — 完整推导返回值类型 | ethers 的 ABI 类型信息丢失在 `Interface` 类的运行时解析中 |
+| 链抽象 | `chainId` 是数字，无结构化信息 | `chain` 对象包含 `serializers`、`fees`、`contracts` | ethers 没有 `chain` 概念——每条链的差异（字段大小、gas 计算）需要在逻辑中硬编码 |
+
+**演进路线总结**：
+
+```
+2017-2022: ethers v5 — 生态标准，OOP 设计
+2023:     ethers v6 — 破坏性升级 (BigInt/命名) 但仍 OOP
+2023:     viem v1 — 函数式架构，TypeScript 优先
+2024:     viem v2 — stable，wagmi v2 强制绑定
+2025+:    ethers v7? — 维护模式，社区活跃度下降
+          viem v2 — 成为 Web3 前端事实标准
+```
+
+**面试深度**：面试官可能追问"如果你维护一个 50 万行 ethers v5 项目，会迁到 ethers v6 还是 viem？"——回答：(1) 如果用了 wagmi → 必须迁到 viem（wagmi v2 强制绑定）；(2) 如果只有少量合约交互 + 大量遗留代码 → 先迁到 ethers v6（风险更低，API 相似度高）；(3) 如果是新项目/重构 → 直接选 viem（类型安全、tree-shaking、未来生态兼容）。渐进式迁移中 ethers 和 viem 可以在同一项目中共存。
 
 ## 参考资料
 

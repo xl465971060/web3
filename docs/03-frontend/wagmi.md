@@ -338,23 +338,23 @@ sequenceDiagram
 
 ## 面试痛点与核心逻辑
 
-### Q1: wagmi v2 的 `useWriteContract` 为什么先模拟（simulate）再执行？
+### 🔥🔥🔥🔥 Q1: wagmi v2 的 `useWriteContract` 为什么先模拟（simulate）再执行？
 
 **核心逻辑**：`useSimulateContract` 在本地模拟交易执行，返回：(1) 预估 gas 用量（比 `eth_estimateGas` 更准确因为它实际执行了交易逻辑），(2) 可能的错误原因（revert message 解析），(3) 实际需要的 ETH 值（`request.value`）。直接 `writeContract` 也会自动估算 gas，但不检测业务逻辑错误（如 `transfer` 余额不足）——等到上链时才发现就是浪费 gas。Simulate 本质是交易前的"演习"。
 
-### Q2: wagmi 的 localStorage "cookie" 水化问题是什么？
+### 🔥🔥🔥🔥 Q2: wagmi 的 localStorage "cookie" 水化问题是什么？
 
 **核心逻辑**：wagmi v2 使用 `@wagmi/core` 的 store 持久化连接状态到 localStorage。在 Next.js App Router 中，Server Components 渲染时 `window` undefined，所以 wagmi 设计了 cookie 同步机制——客户端每 1 秒将 store 状态同步到 cookie，SSR 时从 cookie 读取初始值。但 cookie 同步有延迟（1 秒），页面首次加载可能出现短暂的不一致。解决方案：在 `WagmiProvider` 中开启 `reconnectOnMount: true`。
 
-### Q3: `useWatchContractEvent` vs 直接 `client.watchContractEvent` 的区别？
+### 🔥🔥🔥 Q3: `useWatchContractEvent` vs 直接 `client.watchContractEvent` 的区别？
 
 **核心逻辑**：`useWatchContractEvent` 是 React 友好的封装——组件卸载时自动取消订阅，log 的处理在 React 的渲染周期内（可以使用状态）。直接 `client.watchContractEvent` 是命令式的——需要手动管理订阅生命周期，适合非 React 场景。关键区别：`useWatchContractEvent` 使用 `useEffect`，因此在 Strict Mode 下会双重订阅/取消（通过 `onLogs` 的幂等设计应正确处理）。
 
-### Q4: 如何用 wagmi 实现"多钱包地址"管理（非单一连接）？
+### 🔥🔥🔥 Q4: 如何用 wagmi 实现"多钱包地址"管理（非单一连接）？
 
 **核心逻辑**：wagmi 默认 `useAccount` 返回单一连接地址。多钱包场景需使用 `useConnectorClient` 或直接创建独立的 `createWalletClient`（viem 级）——每个钱包有自己的 signer。注意 wagmi 的 EIP-6963（多钱包发现）支持：`rdns` 参数区分 `io.metamask` vs `com.rabby`，同时连接多个注入钱包并各自管理账户。
 
-### Q5: wagmi v2 如何自定义 `queryClient` 的缓存策略？
+### 🔥🔥🔥 Q5: wagmi v2 如何自定义 `queryClient` 的缓存策略？
 
 **核心逻辑**：`WagmiProvider` 不直接管理 React Query——你需要单独传入 `<QueryClientProvider client={queryClient}>`。`queryClient` 的配置在 `new QueryClient({ defaultOptions: { queries: { staleTime: 5_000, gcTime: 30_000 } } })` 中。wagmi 的 hooks 通过 queryKey 前缀 `"readContract"` 识别——你可以全局设置 policy，也可以为特定 hook 传 `query: { staleTime: ... }` 参数覆盖。注意 v2 使用 `gcTime` 替代 v1 的 `cacheTime`（React Query v5 breaking change）。
 

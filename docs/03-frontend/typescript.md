@@ -283,23 +283,23 @@ function replacer(key: string, value: unknown) {
 
 ## 面试痛点与核心逻辑
 
-### Q1: `as const satisfies Abi` 和 `as Abi` 的区别？
+### 🔥🔥🔥🔥🔥 Q1: `as const satisfies Abi` 和 `as Abi` 的区别？
 
 **核心逻辑**：`as Abi` 是类型断言（casting），TS 信任程序员——ABI 中的 `'function'` 字面量会被加宽为 `string`，丢失了精确的字面量类型。`as const satisfies Abi` 结合了 `as const`（保留字面量类型）和 `satisfies`（编译时验证结构符合 Abi 类型但不改变类型推导）。结果：ABI 精确到函数名字面量，viem 的 `functionName` 参数可以自动补全。
 
-### Q2: `bigint` 在 TypeScript 4.7+ 和 Web3 中的最佳实践？
+### 🔥🔥🔥🔥 Q2: `bigint` 在 TypeScript 4.7+ 和 Web3 中的最佳实践？
 
 **核心逻辑**：viem v2 和 ethers v6 统一使用 `bigint`（而非 `BigNumber` 或 `ethers.BigNumber`）。TS 4.7+ 原生支持 `bigint`。关键约束：(1) `bigint` 不能通过 JSON 序列化——需要用 `toString()` 传输；(2) 尾递归运算使用 `n` 字面量：`1000000000000000000n`；(3) `Math` 方法不适用于 bigint——需要手动实现 `max`、`min`；(4) React 的 `useState<bigint>` 没有问题但不是 prop 安全——React DevTools 以字符串显示。
 
-### Q3: 什么是"类型体操"在 wagmi/viem 源码中的体现？
+### 🔥🔥🔥🔥 Q3: 什么是"类型体操"在 wagmi/viem 源码中的体现？
 
 **核心逻辑**：wagmi v2 的 `useWriteContract` 返回的 `writeContract` 函数接受泛型参数——`functionName` 必须是 ABI 中存在的函数名，`args` 的类型由 `functionName` 和 ABI 联合推导。这是通过 TypeScript 的条件类型 + infer + 重载实现的类型体操。理解 `ExtractAbiFunction`、`AbiParametersToPrimitiveTypes` 等工具类型是看懂 wagmi/viem 类型签名的基础。
 
-### Q4: Zod vs Yup vs io-ts 在 Web3 中的选择？
+### 🔥🔥🔥 Q4: Zod vs Yup vs io-ts 在 Web3 中的选择？
 
 **核心逻辑**：Zod 是当前主流选择——viem 内部也使用 zod 验证 RPC 返回值。Zod 的 `.safeParse()` 返回 discriminated union（`{success: true, data}` | `{success: false, error}`），适合处理外部 RPC/API 的不确定数据。`z.infer<typeof schema>` 从 schema 推导 TypeScript 类型保证"真理源"只有一个。Yup 的异步验证更适合表单场景，io-ts 的函数式风格与 React 生态兼容性较差。
 
-### Q5: `declare` 和 `.d.ts` 文件在 Web3 项目中的作用？
+### 🔥🔥🔥 Q5: `declare` 和 `.d.ts` 文件在 Web3 项目中的作用？
 
 **核心逻辑**：(1) 声明全局 `window.ethereum` 类型（避免到处 `(window as any).ethereum`）；(2) 声明 EIP-6963 的 `EIP6963ProviderDetail` 接口；(3) 为缺少类型的 web3 库（如 `@openzeppelin/merkle-tree`）写 ambient declaration；(4) SVG/PNG 等静态资源的模块声明（`declare module "*.svg"`）。`.d.ts` 文件不产生 JS 输出，仅为编译时类型信息。
 

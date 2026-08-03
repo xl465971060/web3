@@ -795,11 +795,11 @@ fn(); // 10 —— 但 inner 持有对 x 的引用，x 被保留
 
 ## 面试痛点与核心逻辑
 
-### Q1：解释闭包并举例 Web3 场景中的实际使用
+### 🔥🔥🔥🔥🔥 Q1：解释闭包并举例 Web3 场景中的实际使用
 
 **核心逻辑**：闭包 = 函数 + 其外部变量的引用。Web3 场景：(1) 钱包连接后保留 provider 实例——`createProvider()` 返回的 `getBalance` 持有 `provider` 的闭包引用；(2) React 自定义 Hook `useTokenBalance(tokenAddress)` 返回的 `refetch` 函数持有 `tokenAddress` 的闭包；(3) 事件监听器的清理——`useEffect` 的 cleanup 函数持有注册时的闭包引用。闭包的危险：内存泄漏（大对象被闭包持久引用），解法是用 WeakRef 或在适当时机解除引用。
 
-### Q2：写出以下代码的执行顺序并解释 Event Loop
+### 🔥🔥🔥🔥🔥 Q2：写出以下代码的执行顺序并解释 Event Loop
 
 ```javascript
 console.log("A");
@@ -810,11 +810,11 @@ console.log("D");
 
 **核心逻辑**：输出 A → D → C → B。同步代码（A、D）先执行完 → 微任务队列（Promise.then → C）全部清空 → 宏任务队列取一个（setTimeout → B）。关键点：(1) Promise.then 的回调进入微任务队列，比宏任务优先；(2) 即使 setTimeout 延迟是 0ms，也要等当前调用栈清空 + 微任务队列清空后才执行。Web3 中：如果需要在交易确认后立即更新 UI，避免在 setTimeout 中做——用 Promise.then 或 queueMicrotask 更早执行。
 
-### Q3：`Promise.all` vs `Promise.allSettled` 的区别？什么场景用哪个？
+### 🔥🔥🔥🔥 Q3：`Promise.all` vs `Promise.allSettled` 的区别？什么场景用哪个？
 
 **核心逻辑**：`Promise.all` 是"全胜或全败"——任何一个 reject 立即整体 reject，适合"全部依赖"场景（如需要同时获取多个合约的状态来决定是否允许操作）。`Promise.allSettled` 总是等所有 Promise 完成（不管成败），返回每个结果的 `{status, value/reason}`，适合"尽力而为"场景（如批量查询多链余额——某条链 RPC 不可用不应影响其他链的结果展示）。`Promise.any` 是"第一个成功"——全失败才 reject，适合多 RPC fallback 场景。`Promise.race` 是"第一个完成（不管成败）"——适合超时控制。
 
-### Q4：为什么 Web3 前端必须用 BigInt 而不是 Number？`parseEther` 内部做了什么？
+### 🔥🔥🔥🔥 Q4：为什么 Web3 前端必须用 BigInt 而不是 Number？`parseEther` 内部做了什么？
 
 **核心逻辑**：以太坊的 `uint256` 范围是 0 ~ 2^256-1，而 JavaScript `Number` 的整数安全范围是 ±2^53-1。1 ETH = 10^18 wei，这本身已经超过了 2^53（约 9×10^15）的安全范围。`Number.MAX_SAFE_INTEGER` + 1 === `Number.MAX_SAFE_INTEGER` + 2 → true（精度丢失）。`parseEther("1.5")` 内部用 BigInt 计算：150 × 10^16 n = 1500000000000000000n，避免了任何浮点数运算。如果用 `1.5 * 10**18`，JS 会先用浮点数计算，结果已经是近似值。BigInt 的限制：(1) 不能 JSON 序列化——需要 toString() 传输；(2) Math 方法不支持——需手写比较函数；(3) 不能与 Number 混合运算。
 

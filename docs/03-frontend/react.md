@@ -330,25 +330,148 @@ sequenceDiagram
 
 ## 面试痛点与核心逻辑
 
-### Q1: 为什么 useEffect 中直接写 async 函数不行？
+### 🔥🔥🔥🔥🔥 Q1：React 的 Virtual DOM 和 Fiber 架构是什么？为什么需要 Fiber？（高频⭐⭐⭐⭐⭐）
 
-**核心逻辑**：`useEffect` 的回调期望返回 `void` 或一个清理函数。async 函数总是返回 `Promise`，React 无法区分 "这是一个需要清理的 subscription" 还是 "这是一个异步操作"。正确做法是在 `useEffect` 内部定义 async 函数并立即调用。
+**核心逻辑**：Virtual DOM 是真实 DOM 的 JS 对象映射。React 的 reconciliation（协调）过程对比新旧 Virtual DOM 树找到差异，然后批量更新真实 DOM。
 
-### Q2: 什么情况下 useCallback/useMemo 反而降低性能？
+但 React 15 的 Stack Reconciler 是同步递归的——一旦开始 diff 就不能中断，复杂组件树的 diff 可能阻塞主线程 200ms+，导致掉帧。
 
-**核心逻辑**：两者本身有开销——需要存储依赖数组、进行浅比较。如果包裹的函数本身计算量小、依赖变化频繁、或子组件没有 `React.memo`，则缓存开销 > 收益。经验法则：只有当子组件明确使用 `React.memo` 且 props 是引用类型时才用 `useCallback`。
+React 16 引入 Fiber 架构的核心创新：
+- **可中断的异步渲染**：Fiber 节点构成链表，diff 过程可被暂停、恢复、丢弃
+- **双缓冲**：current tree（屏幕上显示的）和 workInProgress tree（正在构建的），互不干扰
+- **优先级调度**：用户输入 > 动画 > 数据更新，高优先级任务可打断低优先级
 
-### Q3: useState 的更新为什么是异步的？
+Fiber 节点结构：`{ type, key, child, sibling, return, stateNode, effectTag, pendingProps, memoizedProps, ... }`
 
-**核心逻辑**：React 批量更新（batching）——同一个事件处理函数中的多次 `setState` 会被合并为一次渲染。这避免了不必要的中间态渲染。在 React 18+ 中，所有更新（包括 setTimeout、Promise 回调）都会被批量处理。
+Render Phase（构建 Fiber 树，可中断）vs Commit Phase（更新 DOM，不可中断）。这就是 React "并发模式"的底层基础。
 
-### Q4: 为什么 dApp 不适合用 Context 做全局 state？
+```mermaid
+graph TD
+    subgraph Stack["React 15 Stack Reconciler"]
+        S1["递归遍历 Virtual DOM"] --> S2["同步执行 diff"]
+        S2 --> S3["不可中断"]
+        S3 --> S4["长任务阻塞主线程 ❌"]
+    end
+
+    subgraph Fiber["React 16+ Fiber Reconciler"]
+        F1["遍历 Fiber 节点链表"] --> F2["可中断的增量渲染"]
+        F2 --> F3{"时间切片检查<br/>shouldYield()"}
+        F3 -->|"剩余时间"| F4["继续渲染"]
+        F3 -->|"时间不足"| F5["暂停，让出主线程"]
+        F5 --> F6["恢复后继续 ✅"]
+    end
+
+    style Stack fill:#f87171,color:#000
+    style Fiber fill:#4ade80,color:#000
+```
+
+### 🔥🔥🔥🔥🔥 Q2：React Hooks 的底层实现原理？useState 是如何记住状态的？（高频⭐⭐⭐⭐⭐）
+
+**核心逻辑**：Hooks 不是魔法——它们依赖**调用顺序**。React 内部为每个 Fiber 节点维护一个 hooks 链表。每次渲染时，React 按顺序遍历这个链表：
+
+```
+Fiber Node
+  └── memoizedState (hooks 链表头)
+        ├── Hook 1 (useState) → { queue, memoizedState, next }
+        ├── Hook 2 (useEffect) → { create, destroy, deps, next }
+        └── Hook 3 (useRef) → { memoizedState: { current }, next }
+```
+
+这就是为什么 Hooks 不能放在条件语句中——打乱调用顺序会破坏链表对应关系。
+
+useState 每次 setState 并不是立即更新——它将更新加入 queue，在下一次渲染时处理。这就是为什么连续两次 `setCount(count + 1)` 只增加 1（两次更新都基于同一个闭包中的 count 值）。
+
+`useEffect` 的回调期望返回 `void` 或一个清理函数——async 函数总是返回 `Promise`，React 无法区分 "需要清理的 subscription" 和 "异步操作"。正确做法是内部定义 async 函数并立即调用。`useCallback`/`useMemo` 本身有开销（存储依赖数组、浅比较），当依赖变化频繁或子组件没有 `React.memo` 时，缓存开销 > 收益。
+
+```mermaid
+sequenceDiagram
+    participant R as React Render
+    participant F as Fiber Node
+    participant H as Hooks List
+
+    R->>F: beginWork(fiber)
+    F->>H: hookIndex = 0
+    loop 按调用顺序遍历
+        H->>H: Hook[hookIndex]
+        Note over H: useState: 读取 memoizedState
+        Note over H: useEffect: 对比 deps
+        H->>H: hookIndex++
+    end
+    H-->>F: 返回最新 state
+    F-->>R: 生成新 Fiber 树
+```
+
+### 🔥🔥🔥🔥 Q3：React 18 的 Automatic Batching 和之前有什么不同？（高频⭐⭐⭐⭐）
+
+**核心逻辑**：React 17 只在事件处理函数中批量更新（因为 SyntheticEvent 在函数结束时调用 `batchedUpdates`）。但在 setTimeout、Promise、原生事件回调中，每次 setState 都触发独立渲染。
+
+React 18 引入了 Automatic Batching——所有更新（不管在什么上下文中）都被批量处理，只触发一次渲染。实现原理是用 `createRoot` 替代 `ReactDOM.render`，所有更新都进入同一个调度队列。
+
+这就是为什么 `useState` 的更新是"异步"的——不是真的异步，而是 React 将多次 setState 合并到一次渲染中，避免不必要的中间态渲染，提升性能。
+
+例外：`ReactDOM.flushSync()` 可以强制同步刷新（不批量）。
+
+### 🔥🔥🔥🔥 Q4：React 的合成事件（SyntheticEvent）和事件委托机制？（高频⭐⭐⭐⭐）
+
+**核心逻辑**：React 没有直接把事件绑定到 DOM 元素上——而是绑定到 root 节点（React 17 以前是 document）。所有事件通过**事件委托**冒泡到 root，React 用 Fiber 树模拟捕获-冒泡流程。
+
+目的：(1) 跨浏览器兼容（抹平不同浏览器事件差异），(2) 性能优化（一个事件处理器 vs N 个），(3) 与 Fiber 架构集成。
+
+注意 React 17 将事件委托从 document 改为 root 节点——这样多个 React 实例（微前端）不会互相干扰。
+
+### 🔥🔥🔥 Q5：React 的 key 属性在 diff 算法中的作用？（中频⭐⭐⭐）
+
+**核心逻辑**：React 的 diff 算法 (reconciliation) 采用三层策略：
+1. **Tree Diff**：跨层级移动视为删除+创建（不尝试复用）
+2. **Component Diff**：同类型组件复用实例，不同类型直接替换
+3. **Element Diff**：同级子节点通过 key 识别
+
+没有 key 时，React 按索引对比——插入新节点会导致后续所有节点重建。有 key 时，React 按 key 匹配——只移动/插入变化的节点。
+
+这就是为什么不能用 index 作为 key：排序操作后，索引对应的元素变了，key 失去意义。
+
+### 🔥🔥🔥🔥 Q6：React 的性能优化策略全览（高频⭐⭐⭐⭐）
+
+**核心逻辑**：从三个层面：
+1. **避免不必要的渲染**：`React.memo`、`useMemo`、`useCallback`、`shouldComponentUpdate`
+2. **减少渲染开销**：虚拟列表（react-window）、懒加载（`React.lazy` + `Suspense`）、代码分割
+3. **优化渲染过程**：`useTransition`（标记低优先级更新）、`useDeferredValue`（延迟值更新）
+
+`React.memo` 是组件级别的缓存（对比 props 浅比较），`useMemo` 是值级别的缓存（在组件内部）。`React.memo` 防止父组件渲染导致的子组件重渲染，`useMemo` 防止组件内部重复计算。
+
+```mermaid
+graph TD
+    A["组件渲染"] --> B{"props/state 变化频繁?"}
+    B -->|"是"| C{"计算开销大?"}
+    B -->|"否"| Z["✅ 无需优化"]
+    C -->|"是"| D["useMemo / useCallback"]
+    C -->|"否"| E{"子组件重渲染多?"}
+    E -->|"是"| F["React.memo + useCallback"]
+    E -->|"否"| Z
+    D --> G{"列表渲染?"}
+    F --> G
+    G -->|"是"| H["虚拟列表 react-window"]
+    G -->|"否"| I{"数据更新优先级低?"}
+    H --> I
+    I -->|"是"| J["useTransition / useDeferredValue"]
+    I -->|"否"| K["✅ 当前策略足够"]
+
+    style A fill:#7c3aed,color:#fff
+    style Z fill:#4ade80,color:#000
+    style K fill:#4ade80,color:#000
+    style D fill:#f59e0b,color:#000
+    style F fill:#f59e0b,color:#000
+    style H fill:#60a5fa,color:#000
+    style J fill:#a78bfa,color:#000
+```
+
+### 🔥🔥🔥 Q7：为什么 React 采用单向数据流？和 Vue 的双向绑定对比？（中频⭐⭐⭐）
+
+**核心逻辑**：单向数据流 = state → UI。数据变化 → 重新渲染 → 新 UI。优势：可预测、易调试（任何时刻的 UI 由 state 唯一确定）。Vue 的 `v-model` 是语法糖——底层也是单向的，只是自动帮你绑定了 update 事件。
+
+### 🔥🔥🔥🔥 Q8：为什么 dApp 不适合用 Context 做全局 state？（Web3 高频⭐⭐⭐⭐）
 
 **核心逻辑**：Context 的 value 变化会导致所有消费者重渲染，没有 selector 机制。对于高频变化的链上数据（价格、余额），Context 会造成大量不必要的渲染。Zustand/Jotai 提供基于 selector 的精确订阅——只有使用了变化部分的组件才重渲染。
-
-### Q5: React.memo 和 useMemo 的区别？
-
-**核心逻辑**：`React.memo` 是组件级别的缓存（对比 props 浅比较），`useMemo` 是值级别的缓存（在组件内部）。`React.memo` 防止父组件渲染导致的子组件重渲染，`useMemo` 防止组件内部重复计算。
 
 ## 参考资料
 

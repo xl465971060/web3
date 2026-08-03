@@ -329,25 +329,122 @@ KMS 的核心价值：私钥从未离开 HSM（硬件安全模块）——签名
 
 ## 面试痛点与核心逻辑
 
-### Q1: Next.js 的 `"use client"` 组件在 SSR 阶段实际执行了什么？
+### 🔥🔥🔥🔥 Q1: Next.js 的 `"use client"` 组件在 SSR 阶段实际执行了什么？
 
 **核心逻辑**：`"use client"` 组件不在服务端"真正执行"，而是在服务端"预渲染"（prerender）——Next.js 在服务端执行一次组件的初始渲染，生成 HTML。这个初始渲染时：(1) `useState` 的初始值生效；(2) `useEffect` 不执行（这是 hydration 后的事）；(3) `window` 是 undefined。CSS 和静态 JSX 结构正常输出，但动态逻辑（如钱包检测）要等到客户端 hydration。
 
-### Q2: 为什么 `suppressHydrationWarning` 不是好方案？
+### 🔥🔥🔥🔥 Q2: 为什么 `suppressHydrationWarning` 不是好方案？
 
 **核心逻辑**：`suppressHydrationWarning` 告诉 React "别报错，差异是我的预期行为"。但它只是关掉了告警，没有解决根问题——用户仍会看到短暂的 UI 跳变（服务端 HTML 显示"未连接"，hydration 后变成"已连接"）。正确方案是：(1) 服务端渲染"连接前"的通用 UI（按钮文案"Connect Wallet"），(2) 客户端 hydration 后保持外观一致但激活交互，(3) 只有交互才改变 UI 状态（如弹窗、表单）。
 
-### Q3: ISR（Incremental Static Regeneration）在 dApp 中的最佳实践？
+### 🔥🔥🔥 Q3: ISR（Incremental Static Regeneration）在 dApp 中的最佳实践？
 
 **核心逻辑**：ISR 适合"慢变数据"：(1) 代币基础信息（name/symbol/decimals 几乎不变）；(2) 治理提案的文本内容（IPFS 数据不变）；(3) 合约代码/ABI（部署后不变）。不适合"快变数据"：价格、余额、Gas、AMM 的流动性。ISR 的 `revalidate` 设置建议：合约元数据=86400（1天），提案列表=600（10分钟），NFT 元数据=3600（1小时）。注意 ISR 的"stale-while-revalidate"语义——用户在重新生成期间看到旧版本。
 
-### Q4: Server Actions 中的 Server Wallet 如何安全部署？
+### 🔥🔥🔥🔥 Q4: Server Actions 中的 Server Wallet 如何安全部署？
 
 **核心逻辑**：(1) 最小权限原则——relayer 账户只打 gas（ETH），永远不持有用户资金；(2) 私钥不硬编码——从 AWS KMS / GCP Secret Manager / HashiCorp Vault 读取；(3) 速率限制——Server Action 的 relayer 操作应有 per-account 的速率限制（防止一被攻破就倾空 gas）；(4) 审计日志——每次 relayer 签名都记录（address、amount、tokenId、timestamp）；(5) 多签——高价值操作使用 2-of-3 relayer 多签而非单私钥。
 
 ### Q5: 如何为 dApp 做 SEO？（Google 能索引我的 dApp 吗？）
 
 **核心逻辑**：Googlebot 支持 JavaScript 渲染（"dynamic rendering"），但有限制：(1) 不支持 `window.ethereum`——Googlebot 看不到钱包状态；(2) 45 秒渲染超时——复杂 dApp 可能超时被截断；(3) `meta` 标签和 `title` 最好在 SSR 中生成（Googlebot 优先读取服务端 HTML）。最佳实践：(1) landing page 全部 SSR（包括合约数据），(2) 交互功能用 CSR，(3) `generateMetadata` 生成每页的 OG tags，(4) 为爬虫提供 sitemap.xml 列出所有 NFT/代币页面。
+
+### 🔥🔥🔥🔥🔥 Q6: SSR/SSG/ISR/CSR 四种渲染模式的底层区别？Next.js 如何选择？
+
+**核心逻辑**：四种渲染模式对应不同的"数据新鲜度 / 首屏性能"权衡点：
+
+```mermaid
+graph TD
+    User[用户请求页面] --> Decision{数据更新频率?}
+    
+    Decision -->|"几乎不变<br/>(合约ABI/白皮书)"| SSG[SSG 静态生成<br/>build 时生成 HTML<br/>CDN 边缘缓存]
+    Decision -->|"小时级变化<br/>(NFT元数据/治理提案)"| ISR[ISR 增量静态再生成<br/>按 revalidate 间隔<br/>后台刷新缓存]
+    Decision -->|"请求级变化<br/>(用户数据/个性化)"| SSR[SSR 服务端渲染<br/>每次请求实时生成<br/>HTML + RSC Payload]
+    Decision -->|"纯客户端交互<br/>(钱包签名/链上写入)"| CSR[CSR 客户端渲染<br/>useEffect 中获取<br/>数据，完全动态]
+    
+    SSG --> CDN[CDN 边缘<br/>TTFB &lt; 50ms]
+    ISR --> Cache{缓存过期?}
+    Cache -->|否| Stale[返回旧版<br/>后台重新生成]
+    Cache -->|是| Regenerate[服务端重新获取<br/>链上数据 → 新 HTML]
+    SSR --> Server[服务端 fetch RPC<br/>生成 HTML 流]
+    CSR --> Browser[客户端 fetch RPC<br/>渲染 Loading → Data]
+    
+    style SSG fill:#4ade80,color:#000
+    style ISR fill:#fbbf24,color:#000
+    style SSR fill:#60a5fa,color:#000
+    style CSR fill:#f87171,color:#000
+```
+
+> 📖 **流程图解读**：Next.js 根据数据更新频率自动或手动选择渲染策略。SSG 适合"永不变化"的数据（合约 ABI），ISR 适合"偶尔变化"的数据（NFT 元数据），SSR 适合"每次请求不同"的数据（用户 dashboard），CSR 适合"纯浏览器端"的交互（钱包签名）。关键判断依据：**数据在用户打开页面的 1 秒内是否会过时？**
+
+四种模式的底层机制：
+
+| 维度 | SSG | ISR | SSR | CSR |
+|------|-----|-----|-----|-----|
+| 构建时机 | `next build` | build + 定时 | 每次请求 | 浏览器运行时 |
+| 输出格式 | 纯静态 HTML | 静态 HTML + 后台刷新 | HTML + RSC Payload | JS 动态 DOM |
+| TTFB | < 50ms（CDN） | < 50ms（CDN 缓存） | 100-500ms（RPC 查询） | 取决于 JS 包大小 |
+| SEO | ✅ 完美 | ✅ 完美 | ✅ 完美 | ⚠️ 依赖 Googlebot JS |
+| `window` 可用 | ❌（build 时） | ❌（build 时） | ❌（服务端） | ✅ |
+| 数据新鲜度 | 部署时 | revalidate 间隔 | 请求时 | 实时 |
+| Next.js 配置 | 默认（无配置） | `export const revalidate = N` | `export const dynamic = 'force-dynamic'` | `'use client'` + `useEffect` |
+
+**面试深度**：面试官可能追问"ISR 的 `revalidate` 在并发请求中如何表现？"——答案：第一个触发重新生成的请求仍返回旧页面（stale-while-revalidate），后台生成新页面，后续请求获得新版本。这意味着高流量站点可能在新页面生成前服务数十个旧版本请求。
+
+### 🔥🔥🔥🔥 Q7: Next.js App Router 的 RSC (React Server Components) 渲染流程？和 Pages Router 的本质区别？
+
+**核心逻辑**：RSC 不是传统 SSR——SSR 输出 HTML 字符串，RSC 输出**可序列化的组件树**（RSC Payload），包含服务端已解析的 props 和已获取的 data。Pages Router 使用 `getServerSideProps` 在顶层获取数据并注入页面组件；App Router 中每个组件（Server Component）可以独立 `async/await` 获取数据，数据获取被"组件化"而非"页面化"。
+
+```mermaid
+sequenceDiagram
+    participant Browser as 浏览器
+    participant Server as Next.js Server
+    participant RPC as RPC 节点
+    
+    rect rgb(40, 80, 40)
+        Note over Browser,RPC: App Router (RSC) 渲染流程
+    end
+    
+    Browser->>Server: GET /nft/123
+    Server->>RPC: eth_call (tokenURI)
+    RPC-->>Server: IPFS URL
+    Server->>Server: fetch IPFS metadata
+    Server->>Server: 序列化 Server Component 树<br/>→ RSC Payload
+    Server-->>Browser: 流式传输 RSC Payload + HTML
+    Browser->>Browser: 解析 RSC Payload<br/>重建 React 元素树
+    Browser->>Browser: 挂载 Client Components<br/>(use client 边界)
+    Note over Browser: ✅ 完整交互
+    
+    rect rgb(80, 40, 40)
+        Note over Browser,RPC: Pages Router (传统 SSR) 渲染流程
+    end
+    
+    Browser->>Server: GET /nft/[id]
+    Server->>Server: getServerSideProps<br/>执行顶层数据获取
+    Server->>RPC: eth_call (tokenURI)
+    RPC-->>Server: IPFS URL
+    Server->>Server: 注入 props → 渲染整页 HTML
+    Server-->>Browser: 完整 HTML 页面
+    Browser->>Browser: 下载完整 JS bundle
+    Browser->>Browser: hydrateRoot 整页水合
+    Note over Browser: ⚠️ 整页水合<br/>（所有组件都必须 JS）<br/>完成后才可交互
+```
+
+> 📖 **时序图解读**：App Router 的核心优势是**流式传输 + 组件级数据获取**——RSC Payload 可以分块传输，"use client" 边界精确控制哪些代码发送到客户端。Pages Router 需要整页 JS bundle 加载 + 整页 hydration，首屏可交互时间（TTI）显著高于 App Router。
+
+本质区别对照：
+
+| 维度 | Pages Router | App Router (RSC) |
+|------|-------------|-------------------|
+| 数据获取 | `getServerSideProps` / `getStaticProps`（页面级） | 组件内 `async/await`（组件级） |
+| 默认组件类型 | 全部是 Client Component | Server Component（默认） |
+| 客户端 JS 体积 | 整页 bundle | 自动拆分（仅 "use client" 边界内） |
+| 缓存粒度 | 页面级别 | 组件级别（`cache()` + `revalidate`） |
+| 流式传输 | ❌ | ✅ Suspense + Streaming |
+| 服务端互操作性 | 无 | Server Actions（服务端函数直接调用） |
+| 迁移路径 | 稳定，维护模式 | 未来方向，Next.js 主力更新 |
+
+**面试深度**：面试官可能追问"RSC Payload 的格式是什么？"——答案：RSC Payload 是一个二进制格式的序列化 React 元素树（类似 JSON 但支持 Promise、Symbol 等 JS 原生类型），包含：(1) 组件树结构，(2) 已解析的 props，(3) Client Component 的引用标记（告诉客户端"这里需要 JS bundle chunk #X"），(4) Suspense 边界的 fallback 占位符。
 
 ## 参考资料
 
