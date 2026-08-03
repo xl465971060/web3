@@ -11,6 +11,39 @@ wagmi（React Hooks for Ethereum）诞生于 2021 年，由 tmm（Tom Meagher）
 
 核心痛点：(1) wagmi v1 → v2 的破坏性变更巨大——几乎所有 hook 签名都变了；(2) 新用户需要理解 viem + wagmi + @tanstack/react-query 三层抽象；(3) "cookie 水化"问题：wagmi 使用 localStorage cookie 持久化连接状态，SSR 时会出现 hydration mismatch；(4) v2 移除了 `useSigner` 和 `useContract`——开发者必须直接用 viem 的 `writeContract`/`readContract`。
 
+## wagmi 数据流图
+
+```mermaid
+graph TD
+    USER["👤 用户操作"] --> UI["React 组件"]
+    UI --> HOOK["wagmi Hook<br/>useWriteContract / useReadContract"]
+    
+    HOOK --> SIM["useSimulateContract<br/>预检交易"]
+    SIM -->|"✅ 模拟成功"| WALLET["钱包签名<br/>MetaMask / WalletConnect"]
+    SIM -->|"❌ revert"| ERR["提前拦截错误<br/>不浪费 Gas"]
+    
+    WALLET --> TX["发送交易<br/>eth_sendTransaction"]
+    TX --> MEMPOOL["⏳ Mempool 排队"]
+    MEMPOOL --> CONFIRM["✅ 区块确认"]
+    CONFIRM --> CACHE["React Query 缓存<br/>自动失效 + 重新获取"]
+    CACHE --> UI
+    
+    HOOK --> READ["useReadContract<br/>读取链上数据"]
+    READ --> QUERY["@tanstack/react-query<br/>缓存管理"]
+    QUERY --> RPC["RPC 节点<br/>eth_call"]
+    RPC --> QUERY
+    QUERY --> UI
+    
+    style USER fill:#fde68a,stroke:#f59e0b,color:#92400e
+    style SIM fill:#a78bfa,stroke:#7c3aed,color:#fff
+    style WALLET fill:#60a5fa,stroke:#3b82f6,color:#1e3a5f
+    style MEMPOOL fill:#f97316,stroke:#ea580c,color:#7c2d12
+    style CACHE fill:#4ade80,stroke:#16a34a,color:#166534
+    style QUERY fill:#4ade80,stroke:#16a34a,color:#166534
+```
+
+> 📖 **数据流解读**：写操作（上图）：组件 → simulate 预检 → 钱包签名 → Mempool → 确认 → 缓存失效。读操作（下图）：组件 → useReadContract → React Query 缓存 → RPC 节点 → 自动重新获取。wagmi 本身不负责任何缓存——全部委托给 `@tanstack/react-query`。
+
 ## 核心模块
 
 ### 1. 配置与初始化

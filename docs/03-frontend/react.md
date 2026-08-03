@@ -9,6 +9,39 @@ React 自 2013 年发布以来，凭借**声明式 UI、组件化、单向数据
 - **Hooks 的心智模型**：`useEffect` 的依赖数组陷阱、`useMemo`/`useCallback` 的过度优化、自定义 Hook 的封装边界——在异步链上交互场景中这些陷阱被放大
 - **React 18/19 的并发特性**：Suspense、Transitions、Server Components 改变了渲染模型，但 Web3 库（wagmi、ethers）对这些新特性的支持参差不齐
 
+## React 学习路径图
+
+```mermaid
+graph TD
+    JSX["📝 JSX 语法"] --> COMP["🧩 组件化"]
+    COMP --> HOOKS["🪝 Hooks 核心"]
+    COMP --> LIFE["🔄 生命周期"]
+    
+    HOOKS --> STATE["useState<br/>状态管理"]
+    HOOKS --> EFFECT["useEffect<br/>副作用"]
+    HOOKS --> MEMO["useMemo / useCallback<br/>性能优化"]
+    HOOKS --> REF["useRef<br/>DOM 引用"]
+    HOOKS --> CUSTOM["自定义 Hooks<br/>逻辑复用"]
+    
+    STATE --> CONTEXT["Context API<br/>全局状态"]
+    CUSTOM --> CHAIN["封装链上逻辑<br/>useTokenBalance"]
+    
+    COMP --> ERROR["Error Boundary<br/>错误处理"]
+    
+    JSX --> FIBER["⚡ Fiber 架构"]
+    FIBER --> RECONCILE["协调算法 Diff"]
+    FIBER --> PRIORITY["优先级调度"]
+    FIBER --> CONCURRENT["并发渲染"]
+
+    style JSX fill:#fde68a,stroke:#f59e0b,color:#92400e
+    style COMP fill:#60a5fa,stroke:#3b82f6,color:#1e3a5f
+    style HOOKS fill:#a78bfa,stroke:#7c3aed,color:#fff
+    style FIBER fill:#4ade80,stroke:#16a34a,color:#166534
+    style CHAIN fill:#f97316,stroke:#ea580c,color:#7c2d12
+```
+
+> 📖 **学习路径解读**：JSX → 组件化（理解声明式 UI）→ Hooks（现代 React 的核心）→ Fiber（理解底层渲染机制）。Web3 dApp 开发者还需掌握自定义 Hook 封装链上逻辑。实线为学习依赖，虚线为并行推进。
+
 ## 核心模块
 
 ### 1. 函数组件与 Hooks 基础

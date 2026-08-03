@@ -24,6 +24,7 @@ features:
   - icon: 🎨
     title: 前端工程
     details: React + Next.js / TypeScript / wagmi / viem / 钱包连接 / SSR 多链适配
+    link: /03-frontend/
   - icon: ⚙️
     title: 后端 & 高并发
     details: NestJS / Go / Rust / PostgreSQL / Redis / Kafka / 微服务 / 分布式系统

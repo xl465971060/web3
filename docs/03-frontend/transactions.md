@@ -17,6 +17,43 @@
 
 这些痛点对开发者意味着：简单的 `await tx.wait()` 只覆盖 happy path。生产级 dApp 需要处理加速、取消、替换、nonce 管理、gas 估计失败、模拟失败、网络切换等边界情况。viem 和 wagmi 提供了比 ethers 更精细的控制，但理解交易生命周期的底层机制才是关键。
 
+## 交易生命周期状态机
+
+```mermaid
+stateDiagram-v2
+    [*] --> Constructing: 📝 构造交易参数
+    
+    Constructing --> Simulating: 🔍 simulateContract 预检
+    Simulating --> Ready: ✅ 模拟成功
+    Simulating --> SimFailed: ❌ 模拟失败
+    
+    Ready --> Signing: ✍️ 用户确认 (钱包弹窗)
+    Signing --> Signed: 🔐 签名完成
+    Signing --> Rejected: 🚫 用户拒绝 (code 4001)
+    
+    Signed --> Pending: 📡 提交到 Mempool
+    
+    state Pending {
+        [*] --> Waiting
+        Waiting --> Stuck: Gas 太低
+        Stuck --> Speeding: ⏩ 发送加速交易
+        Speeding --> Waiting
+    }
+    
+    Pending --> Mined: ⛏️ 交易被打包
+    Mined --> Confirmed: ✅ 满足确认数
+    Mined --> Reverted: 💥 status=0 (revert)
+    
+    Confirmed --> Finalized: 🔒 达到最终性
+    
+    Rejected --> [*]
+    SimFailed --> [*]
+    Finalized --> [*]
+    Reverted --> [*]
+```
+
+> 📖 **状态机解读**：交易的完整生命周期 = 7 大阶段。**核心困难点**：(1) Stuck → Speed Up 是 nonce 替换机制；(2) Revert 不等于退款——Gas 照扣；(3) 签名拒绝（4001）是最常见但最容易被忽略的错误。理解这个状态机是写出健壮 dApp 的前提。
+
 ## 核心模块
 
 ### 1. 交易构造与签名
